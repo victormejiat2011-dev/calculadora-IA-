@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CuentaClara Pro - Contabilidad Precisa</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Scrollbar personalizado para tablas */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .tab-active {
+            border-bottom: 2px solid #0284c7;
+            color: #0284c7;
+            font-weight: 600;
+        }
+        .fade-in {
+            animation: fadeIn 0.2s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Notificación Toast (Reemplaza alert) -->
+    <div id="toast" class="fixed bottom-4 right-4 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+        <div id="toast-content" class="flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium">
+            <i id="toast-icon" class="ph ph-check-circle text-lg"></i>
+            <span id="toast-message">Mensaje</span>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmación (Reemplaza confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 fade-in">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2 bg-rose-50 rounded-lg">
+                    <i class="ph ph-warning text-2xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">¿Confirmar acción?</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6">¿Estás seguro de que deseas eliminar este registro? Esta acción no se puede deshacer.</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 transition">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header Principal -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-sky-600 text-white p-2 rounded-xl shadow-sm">
+                        <i class="ph ph-calculator text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900 leading-tight">CuentaClara Pro</h1>
+                        <p class="text-xs text-slate-500 hidden sm:block">Precisión al centavo • Datos guardados localmente</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="exportToCSV()" class="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                        <i class="ph ph-download-simple text-base"></i>
+                        <span class="hidden sm:inline">Exportar CSV</span>
+                    </button>
+                    <button onclick="confirmClearAll()" class="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition" title="Reiniciar datos">
+                        <i class="ph ph-trash text-base"></i>
+                        <span class="hidden sm:inline">Reiniciar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Navegación por Pestañas -->
+            <nav class="flex gap-6 overflow-x-auto -mb-px text-sm">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-active py-3 px-1 whitespace-nowrap flex items-center gap-2 transition">
+                    <i class="ph ph-chart-pie-slice text-lg"></i> Resumen y Movimientos
+                </button>
+                <button onclick="switchTab('calculator')" id="tab-calculator" class="py-3 px-1 text-slate-500 hover:text-slate-700 whitespace-nowrap flex items-center gap-2 transition">
+                    <i class="ph ph-tag text-lg"></i> Calculadora de Precios e IVA
+                </button>
+                <button onclick="switchTab('cashregister')" id="tab-cashregister" class="py-3 px-1 text-slate-500 hover:text-slate-700 whitespace-nowrap flex items-center gap-2 transition">
+                    <i class="ph ph-coins text-lg"></i> Arqueo de Caja
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- PESTAÑA 1: RESUMEN Y MOVIMIENTOS -->
+        <section id="view-dashboard" class="space-y-6 fade-in">
+            
+            <!-- Tarjetas de Resumen (KPIs) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Ingresos -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Ingresos</span>
+                        <div class="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
+                            <i class="ph ph-arrow-up-right text-lg"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-income" class="text-2xl font-bold text-slate-900">$0.00</div>
+                    <p id="kpi-income-count" class="text-xs text-slate-500 mt-1">0 registros</p>
+                </div>
+
+                <!-- Egresos / Gastos -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Gastos</span>
+                        <div class="p-1.5 bg-rose-50 text-rose-600 rounded-lg">
+                            <i class="ph ph-arrow-down-left text-lg"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-expense" class="text-2xl font-bold text-slate-900">$0.00</div>
+                    <p id="kpi-expense-count" class="text-xs text-slate-500 mt-1">0 registros</p>
+                </div>
+
+                <!-- Ganancia Neta -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Utilidad Neta</span>
+                        <div class="p-1.5 bg-sky-50 text-sky-600 rounded-lg">
+                            <i class="ph ph-wallet text-lg"></i>
+                        </div>
+                    </div>
+                    <div id="kpi-profit" class="text-2xl font-bold text-sky-600">$0.00</div>
+                    <p id="kpi-margin" class="text-xs text-slate-500 mt-1">Margen: 0.0%</p>
+                </div>
+
+                <!-- Saldo en Efectivo vs Digital -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Desglose de Saldo</span>
+                        <div class="p-1.5 bg-amber-50 text-amber-600 rounded-lg">
+                            <i class="ph ph-bank text-lg"></i>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-sm mt-1">
+                        <span class="text-slate-500">Efectivo:</span>
+                        <span id="kpi-cash" class="font-semibold text-slate-800">$0.00</span>
+                    </div>
+                    <div class="flex justify-between text-sm mt-0.5">
+                        <span class="text-slate-500">Transf./Tarjeta:</span>
+                        <span id="kpi-digital" class="font-semibold text-slate-800">$0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Formulario de Registro -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
+                    <h2 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i class="ph ph-plus-circle text-sky-600 text-xl"></i> Registrar Movimiento
+                    </h2>
+                    <form id="tx-form" onsubmit="addTransaction(event)" class="space-y-4">
+                        <!-- Selector Tipo -->
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="tx-type" value="income" checked class="peer sr-only">
+                                <div class="text-center py-2 text-sm font-medium rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-sm transition">
+                                    + Ingreso
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="tx-type" value="expense" class="peer sr-only">
+                                <div class="text-center py-2 text-sm font-medium rounded-lg text-slate-600 peer-checked:bg-white peer-checked:text-rose-600 peer-checked:shadow-sm transition">
+                                    - Gasto
+                                </div>
+                            </label>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Concepto / Descripción</label>
+                            <input type="text" id="tx-desc" required placeholder="Ej: Venta de producto, Pago de luz..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Monto ($)</label>
+                                <input type="number" id="tx-amount" required step="0.01" min="0.01" placeholder="0.00" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-semibold transition">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Fecha</label>
+                                <input type="date" id="tx-date" required class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Categoría</label>
+                                <select id="tx-category" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition">
+                                    <option value="Ventas">Ventas</option>
+                                    <option value="Servicios">Servicios</option>
+                                    <option value="Mercadería">Mercadería</option>
+                                    <option value="Arriendo">Arriendo</option>
+                                    <option value="Sueldos">Sueldos</option>
+                                    <option value="Insumos">Insumos / Básicos</option>
+                                    <option value="Otros">Otros</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Método de Pago</label>
+                                <select id="tx-method" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition">
+                                    <option value="Efectivo">Efectivo</option>
+                                    <option value="Transferencia">Transferencia</option>
+                                    <option value="Tarjeta">Tarjeta</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="ph ph-check-bold"></i> Guardar Registro
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Tabla de Movimientos -->
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <h2 class="text-base font-bold text-slate-900">Historial de Movimientos</h2>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="filter-search" oninput="renderTransactions()" placeholder="Buscar..." class="px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 w-full sm:w-44">
+                            <select id="filter-type" onchange="renderTransactions()" class="px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500">
+                                <option value="all">Todos</option>
+                                <option value="income">Ingresos</option>
+                                <option value="expense">Gastos</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                                    <th class="py-3 px-4">Fecha</th>
+                                    <th class="py-3 px-4">Concepto</th>
+                                    <th class="py-3 px-4 hidden sm:table-cell">Método</th>
+                                    <th class="py-3 px-4 text-right">Monto</th>
+                                    <th class="py-3 px-4 text-center w-12"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="tx-list" class="divide-y divide-slate-100 text-sm">
+                                <!-- Filas dinámicas -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div id="empty-state" class="hidden py-12 text-center">
+                        <div class="inline-flex p-3 bg-slate-50 rounded-full text-slate-400 mb-3">
+                            <i class="ph ph-receipt text-3xl"></i>
+                        </div>
+                        <p class="text-slate-600 font-medium">No hay movimientos registrados</p>
+                        <p class="text-xs text-slate-400 mt-1">Usa el formulario para agregar tu primera venta o gasto.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PESTAÑA 2: CALCULADORA DE PRECIOS E IVA -->
+        <section id="view-calculator" class="hidden space-y-6 fade-in">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <!-- Calculadora de Precio de Venta y Margen -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center gap-3 mb-5">
+                        <div class="p-2.5 bg-sky-50 text-sky-600 rounded-xl">
+                            <i class="ph ph-percent text-2xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">Calculadora de Precios y Ganancia</h2>
+                            <p class="text-xs text-slate-500">Calcula el precio exacto según tu costo y margen deseado</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Costo del Producto ($)</label>
+                                <input type="number" id="calc-cost" oninput="calculatePricing()" step="0.01" min="0" placeholder="10.00" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Margen de Ganancia (%)</label>
+                                <input type="number" id="calc-margin" oninput="calculatePricing()" step="0.1" min="0" max="99.9" value="30" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Impuesto / IVA (%)</label>
+                                <input type="number" id="calc-tax" oninput="calculatePricing()" step="0.1" min="0" value="15" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Tipo de Cálculo</label>
+                                <select id="calc-mode" onchange="calculatePricing()" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500">
+                                    <option value="markup">Sobre el Costo (Markup)</option>
+                                    <option value="margin">Margen Real sobre Venta</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Resultados -->
+                        <div class="mt-6 p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+                            <div class="flex justify-between text-sm">
+                                <span class="text-slate-600">Ganancia neta por unidad:</span>
+                                <span id="res-profit" class="font-bold text-emerald-600">$0.00</span>
+                            </div>
+                            <div class="flex justify-between text-sm">
+                                <span class="text-slate-600">Precio antes de IVA:</span>
+                                <span id="res-subtotal" class="font-semibold text-slate-900">$0.00</span>
+                            </div>
+                            <div class="flex justify-between text-sm">
+                                <span class="text-slate-600">Valor del IVA:</span>
+                                <span id="res-tax" class="font-semibold text-slate-700">$0.00</span>
+                            </div>
+                            <div class="border-t border-slate-200 pt-2.5 flex justify-between items-center">
+                                <span class="font-bold text-slate-900">Precio Final al Público:</span>
+                                <span id="res-final" class="text-2xl font-bold text-sky-600">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Desglose Rápido de IVA -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
+                    <div class="flex items-center gap-3 mb-5">
+                        <div class="p-2.5 bg-amber-50 text-amber-600 rounded-xl">
+                            <i class="ph ph-receipt text-2xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">Desglose de Factura (IVA)</h2>
+                            <p class="text-xs text-slate-500">Agrega o quita el IVA de cualquier monto al instante</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Monto Ingresado ($)</label>
+                                <input type="number" id="iva-amount" oninput="calculateIVA()" step="0.01" min="0" placeholder="100.00" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Tasa de IVA (%)</label>
+                                <input type="number" id="iva-rate" oninput="calculateIVA()" step="0.1" min="0" value="15" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                            <div class="p-4 bg-emerald-50/70 border border-emerald-100 rounded-xl">
+                                <span class="text-xs font-semibold text-emerald-700 uppercase">Si ya incluye IVA</span>
+                                <div class="mt-2 space-y-1 text-sm">
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-600">Base:</span>
+                                        <span id="iva-inc-base" class="font-bold text-slate-900">$0.00</span>
+                                    </div>
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-600">IVA:</span>
+                                        <span id="iva-inc-tax" class="font-semibold text-emerald-700">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="p-4 bg-sky-50/70 border border-sky-100 rounded-xl">
+                                <span class="text-xs font-semibold text-sky-700 uppercase">Si es + IVA</span>
+                                <div class="mt-2 space-y-1 text-sm">
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-600">IVA:</span>
+                                        <span id="iva-add-tax" class="font-semibold text-sky-700">$0.00</span>
+                                    </div>
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-600">Total:</span>
+                                        <span id="iva-add-total" class="font-bold text-slate-900">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PESTAÑA 3: ARQUEO DE CAJA -->
+        <section id="view-cashregister" class="hidden space-y-6 fade-in">
+            <div class="max-w-3xl mx-auto bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">
+                            <i class="ph ph-coins text-2xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">Arqueo y Cierre de Caja</h2>
+                            <p class="text-xs text-slate-500">Cuenta billetes y monedas para verificar tu efectivo real</p>
+                        </div>
+                    </div>
+                    <button onclick="resetCashCount()" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition self-start sm:self-auto">
+                        Limpiar conteo
+                    </button>
+                </div>
+
+                <!-- Grid de Denominaciones -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Billetes</h3>
+                        <div class="space-y-2.5" id="bills-container">
+                            <!-- Generado por JS -->
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Monedas</h3>
+                        <div class="space-y-2.5" id="coins-container">
+                            <!-- Generado por JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen de Arqueo -->
+                <div class="mt-8 p-5 bg-slate-900 text-white rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <p class="text-xs text-slate-400 uppercase tracking-wider">Efectivo Contado en Caja</p>
+                        <p id="cash-counted-total" class="text-3xl font-bold mt-1">$0.00</p>
+                    </div>
+                    <div class="sm:text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-700">
+                        <p class="text-xs text-slate-400">Saldo Efectivo en Sistema: <span id="cash-system-total" class="text-white font-semibold">$0.00</span></p>
+                        <div id="cash-diff-badge" class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">
+                            Cuadrado ($0.00)
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Lógica JavaScript con Precisión de Centavos -->
+    <script>
+        // ============================================================
+        // ESTADO Y UTILIDADES DE PRECISIÓN (Aritmética en Centavos)
+        // ============================================================
+        const STORAGE_KEY = 'cuentaclara_pro_tx_v1';
+        let transactions = [];
+        let confirmCallback = null;
+
+        // Convierte un número o string decimal a centavos enteros para evitar errores de punto flotante
+        function toCents(amount) {
+            const num = parseFloat(amount);
+            if (isNaN(num)) return 0;
+            return Math.round(num * 100);
+        }
+
+        // Formatea centavos a cadena de moneda USD ($1,234.56)
+        function formatMoney(cents) {
+            const isNegative = cents < 0;
+            const absDollars = (Math.abs(cents) / 100).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+            return isNegative ? `-$${absDollars}` : `$${absDollars}`;
+        }
+
+        // ============================================================
+        // INICIALIZACIÓN
+        // ============================================================
+        window.onload = function() {
+            // Establecer fecha de hoy por defecto
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('tx-date').value = today;
+
+            // Cargar datos guardados
+            loadData();
+            buildCashRegisterInputs();
+            renderAll();
+
+            // Listeners para el modal de confirmación
+            document.getElementById('confirm-cancel').addEventListener('click', closeConfirmModal);
+            document.getElementById('confirm-ok').addEventListener('click', () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirmModal();
+            });
+        };
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                transactions = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                transactions = [];
+                showToast('Error al cargar datos guardados', 'error');
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+            } catch (e) {
+                showToast('No se pudo guardar en el navegador', 'error');
+            }
+        }
+
+        // ============================================================
+        // NAVEGACIÓN DE PESTAÑAS
+        // ============================================================
+        function switchTab(tabName) {
+            const tabs = ['dashboard', 'calculator', 'cashregister'];
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabName) {
+                    view.classList.remove('hidden');
+                    btn.classList.add('tab-active');
+                    btn.classList.remove('text-slate-500');
+                } else {
+                    view.classList.add('hidden');
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('text-slate-500');
+                }
+            });
+            if (tabName === 'cashregister') {
+                updateCashRegister();
+            }
+        }
+
+        // ============================================================
+        // GESTIÓN DE MOVIMIENTOS (CRUD)
+        // ============================================================
+        function addTransaction(e) {
+            e.preventDefault();
+            const type = document.querySelector('input[name="tx-type"]:checked').value;
+            const desc = document.getElementById('tx-desc').value.trim();
+            const amountStr = document.getElementById('tx-amount').value;
+            const date = document.getElementById('tx-date').value;
+            const category = document.getElementById('tx-category').value;
+            const method = document.getElementById('tx-method').value;
+
+            const amountCents = toCents(amountStr);
+            if (!desc || amountCents <= 0) {
+                showToast('Ingresa una descripción y monto válido', 'error');
+                return;
+            }
+
+            const tx = {
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+                type,
+                desc,
+                amountCents,
+                date,
+                category,
+                method
+            };
+
+            transactions.unshift(tx);
+            saveData();
+            renderAll();
+
+            // Limpiar campos principales
+            document.getElementById('tx-desc').value = '';
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-desc').focus();
+
+            showToast(type === 'income' ? 'Ingreso registrado correctamente' : 'Gasto registrado correctamente', 'success');
+        }
+
+        function requestDelete(id) {
+            openConfirmModal('¿Deseas eliminar este movimiento? Los totales se recalcularán de inmediato.', () => {
+                transactions = transactions.filter(t => t.id !== id);
+                saveData();
+                renderAll();
+                showToast('Registro eliminado', 'info');
+            });
+        }
+
+        function confirmClearAll() {
+            if (transactions.length === 0) {
+                showToast('No hay registros para borrar', 'info');
+                return;
+            }
+            openConfirmModal('¿Estás seguro de borrar TODOS los movimientos? Te recomendamos exportar CSV primero.', () => {
+                transactions = [];
+                saveData();
+                renderAll();
+                showToast('Todos los datos han sido borrados', 'info');
+            });
+        }
+
+        // ============================================================
+        // RENDERIZADO Y CÁLCULO DE KPIS
+        // ============================================================
+        function renderAll() {
+            calculateKPIs();
+            renderTransactions();
+            updateCashRegister();
+        }
+
+        function calculateKPIs() {
+            let incomeCents = 0, expenseCents = 0;
+            let incomeCount = 0, expenseCount = 0;
+            let cashBalanceCents = 0, digitalBalanceCents = 0;
+
+            transactions.forEach(t => {
+                if (t.type === 'income') {
+                    incomeCents += t.amountCents;
+                    incomeCount++;
+                    if (t.method === 'Efectivo') cashBalanceCents += t.amountCents;
+                    else digitalBalanceCents += t.amountCents;
+                } else {
+                    expenseCents += t.amountCents;
+                    expenseCount++;
+                    if (t.method === 'Efectivo') cashBalanceCents -= t.amountCents;
+                    else digitalBalanceCents -= t.amountCents;
+                }
+            });
+
+            const profitCents = incomeCents - expenseCents;
+            const marginPercent = incomeCents > 0 ? ((profitCents / incomeCents) * 100).toFixed(1) : '0.0';
+
+            document.getElementById('kpi-income').textContent = formatMoney(incomeCents);
+            document.getElementById('kpi-income-count').textContent = `${incomeCount} ${incomeCount === 1 ? 'registro' : 'registros'}`;
+
+            document.getElementById('kpi-expense').textContent = formatMoney(expenseCents);
+            document.getElementById('kpi-expense-count').textContent = `${expenseCount} ${expenseCount === 1 ? 'registro' : 'registros'}`;
+
+            const profitEl = document.getElementById('kpi-profit');
+            profitEl.textContent = formatMoney(profitCents);
+            profitEl.className = `text-2xl font-bold ${profitCents >= 0 ? 'text-sky-600' : 'text-rose-600'}`;
+
+            document.getElementById('kpi-margin').textContent = `Margen neto: ${marginPercent}%`;
+            document.getElementById('kpi-cash').textContent = formatMoney(cashBalanceCents);
+            document.getElementById('kpi-digital').textContent = formatMoney(digitalBalanceCents);
+            document.getElementById('cash-system-total').textContent = formatMoney(cashBalanceCents);
+            document.getElementById('cash-system-total').dataset.cents = cashBalanceCents;
+        }
+
+        function renderTransactions() {
+            const list = document.getElementById('tx-list');
+            const emptyState = document.getElementById('empty-state');
+            const search = document.getElementById('filter-search').value.toLowerCase();
+            const typeFilter = document.getElementById('filter-type').value;
+
+            const filtered = transactions.filter(t => {
+                const matchSearch = t.desc.toLowerCase().includes(search) || t.category.toLowerCase().includes(search);
+                const matchType = typeFilter === 'all' || t.type === typeFilter;
+                return matchSearch && matchType;
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            list.innerHTML = filtered.map(t => {
+                const isInc = t.type === 'income';
+                return `
+                    <tr class="hover:bg-slate-50 transition group">
+                        <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">${t.date}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-medium text-slate-900">${escapeHTML(t.desc)}</div>
+                            <div class="text-xs text-slate-400">${escapeHTML(t.category)} <span class="sm:hidden">• ${escapeHTML(t.method)}</span></div>
+                        </td>
+                        <td class="py-3 px-4 hidden sm:table-cell">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">
+                                ${escapeHTML(t.method)}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold whitespace-nowrap ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+                            ${isInc ? '+' : '-'}${formatMoney(t.amountCents)}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <button onclick="requestDelete('${t.id}')" class="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar">
+                                <i class="ph ph-trash text-base"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ============================================================
+        // CALCULADORA DE PRECIOS E IVA
+        // ============================================================
+        function calculatePricing() {
+            const costCents = toCents(document.getElementById('calc-cost').value);
+            const margin = parseFloat(document.getElementById('calc-margin').value) || 0;
+            const taxRate = parseFloat(document.getElementById('calc-tax').value) || 0;
+            const mode = document.getElementById('calc-mode').value;
+
+            let subtotalCents = 0;
+            if (mode === 'markup') {
+                subtotalCents = Math.round(costCents * (1 + margin / 100));
+            } else {
+                const divisor = 1 - (margin / 100);
+                subtotalCents = divisor > 0 ? Math.round(costCents / divisor) : costCents;
+            }
+
+            const profitCents = subtotalCents - costCents;
+            const taxCents = Math.round(subtotalCents * (taxRate / 100));
+            const finalCents = subtotalCents + taxCents;
+
+            document.getElementById('res-profit').textContent = formatMoney(profitCents);
+            document.getElementById('res-subtotal').textContent = formatMoney(subtotalCents);
+            document.getElementById('res-tax').textContent = formatMoney(taxCents);
+            document.getElementById('res-final').textContent = formatMoney(finalCents);
+        }
+
+        function calculateIVA() {
+            const amountCents = toCents(document.getElementById('iva-amount').value);
+            const rate = parseFloat(document.getElementById('iva-rate').value) || 0;
+
+            // Si ya incluye IVA
+            const baseInc = Math.round(amountCents / (1 + rate / 100));
+            const taxInc = amountCents - baseInc;
+            document.getElementById('iva-inc-base').textContent = formatMoney(baseInc);
+            document.getElementById('iva-inc-tax').textContent = formatMoney(taxInc);
+
+            // Si es + IVA
+            const taxAdd = Math.round(amountCents * (rate / 100));
+            const totalAdd = amountCents + taxAdd;
+            document.getElementById('iva-add-tax').textContent = formatMoney(taxAdd);
+            document.getElementById('iva-add-total').textContent = formatMoney(totalAdd);
+        }
+
+        // ============================================================
+        // ARQUEO DE CAJA (USD)
+        // ============================================================
+        const BILLS = [10000, 5000, 2000, 1000, 500, 100]; // En centavos ($100, $50, $20, $10, $5, $1)
+        const COINS = [100, 50, 25, 10, 5, 1]; // En centavos ($1, $0.50, $0.25, $0.10, $0.05, $0.01)
+
+        function buildCashRegisterInputs() {
+            const createRow = (cents, prefix) => `
+                <div class="flex items-center justify-between gap-3">
+                    <span class="text-sm font-semibold text-slate-700 w-16">${formatMoney(cents)}</span>
+                    <input type="number" min="0" step="1" placeholder="0" data-cents="${cents}" oninput="updateCashRegister()" class="cash-input flex-1 px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-center font-medium">
+                    <span class="text-xs font-medium text-slate-500 w-20 text-right cash-subtotal">$0.00</span>
+                </div>
+            `;
+            document.getElementById('bills-container').innerHTML = BILLS.map(c => createRow(c, 'b')).join('');
+            document.getElementById('coins-container').innerHTML = COINS.map(c => createRow(c, 'c')).join('');
+        }
+
+        function updateCashRegister() {
+            let totalCountedCents = 0;
+            const inputs = document.querySelectorAll('.cash-input');
+            inputs.forEach(input => {
+                const qty = parseInt(input.value) || 0;
+                const valCents = parseInt(input.dataset.cents) || 0;
+                const sub = qty * valCents;
+                totalCountedCents += sub;
+                input.parentElement.querySelector('.cash-subtotal').textContent = formatMoney(sub);
+            });
+
+            document.getElementById('cash-counted-total').textContent = formatMoney(totalCountedCents);
+
+            const systemCents = parseInt(document.getElementById('cash-system-total').dataset.cents) || 0;
+            const diffCents = totalCountedCents - systemCents;
+            const badge = document.getElementById('cash-diff-badge');
+
+            if (diffCents === 0) {
+                badge.className = 'mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300';
+                badge.innerHTML = '<i class="ph ph-check-circle"></i> Cuadrado ($0.00)';
+            } else if (diffCents > 0) {
+                badge.className = 'mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300';
+                badge.innerHTML = `<i class="ph ph-arrow-up"></i> Sobrante: +${formatMoney(diffCents)}`;
+            } else {
+                badge.className = 'mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300';
+                badge.innerHTML = `<i class="ph ph-warning"></i> Faltante: ${formatMoney(diffCents)}`;
+            }
+        }
+
+        function resetCashCount() {
+            document.querySelectorAll('.cash-input').forEach(i => i.value = '');
+            updateCashRegister();
+            showToast('Conteo de caja reiniciado', 'info');
+        }
+
+        // ============================================================
+        // EXPORTAR A CSV
+        // ============================================================
+        function exportToCSV() {
+            if (transactions.length === 0) {
+                showToast('No hay datos para exportar', 'error');
+                return;
+            }
+            let csv = 'Fecha,Tipo,Concepto,Categoria,Metodo,Monto\n';
+            transactions.forEach(t => {
+                const tipo = t.type === 'income' ? 'Ingreso' : 'Gasto';
+                const monto = ((t.type === 'income' ? 1 : -1) * t.amountCents / 100).toFixed(2);
+                const cleanDesc = `"${t.desc.replace(/"/g, '""')}"`;
+                csv += `${t.date},${tipo},${cleanDesc},${t.category},${t.method},${monto}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cuentaclara_reporte_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Reporte CSV descargado', 'success');
+        }
+
+        // ============================================================
+        // HELPERS DE UI (Toast, Modal, Escape HTML)
+        // ============================================================
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const content = document.getElementById('toast-content');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-message').textContent = msg;
+
+            if (type === 'success') {
+                content.className = 'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium bg-emerald-600';
+                icon.className = 'ph ph-check-circle text-lg';
+            } else if (type === 'error') {
+                content.className = 'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium bg-rose-600';
+                icon.className = 'ph ph-warning-circle text-lg';
+            } else {
+                content.className = 'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium bg-slate-800';
+                icon.className = 'ph ph-info text-lg';
+            }
+
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 2800);
+        }
+
+        function openConfirmModal(msg, onConfirm) {
+            document.getElementById('confirm-message').textContent = msg;
+            confirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag] || tag));
+        }
+    </script>
+</body>
+</html>
